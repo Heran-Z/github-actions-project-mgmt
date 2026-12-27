@@ -1,0 +1,37 @@
+
+name: Daily Report Automation
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+
+  workflow_dispatch:
+
+jobs:
+  generate-report:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Get repository files
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Step 2: Generate daily report
+      - name: Generate report
+        run: |
+          echo "Daily Project Report" > daily-report.txt
+          echo "=====================" >> daily-report.txt
+          echo "Project: GitHub Actions Assignment" >> daily-report.txt
+          echo "Date: $(date)" >> daily-report.txt
+          echo "Status: Automation completed successfully" >> daily-report.txt
+
+      # Step 3: Display report
+      - name: Display report
+        run: cat daily-report.txt
+
+      # Step 4: Upload report
+      - name: Upload daily report
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-project-report
+          path: daily-report.txt
