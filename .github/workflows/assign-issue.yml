@@ -1,0 +1,112 @@
+
+name: Move Assigned Issues to In Progress
+
+on:
+  issues:
+    types: [assigned]
+
+jobs:
+  update-project:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Update project status
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN }}
+          script: |
+            const owner = "Heran-Z";
+            const projectNumber = 2;
+            const issueNodeId = context.payload.issue.node_id;
+
+            const query = `
+              query($owner: String!, $number: Int!) {
+                user(login: $owner) {
+                  projectV2(number: $number) {
+                    id
+                    fields(first: 30) {
+                      nodes {
+                        ... on ProjectV2SingleSelectField {
+                          id
+                          name
+                          options {
+                            id
+                            name
+                          }
+                        }
+                      }
+                    }
+                    items(first: 100) {
+                      nodes {
+                        id
+                        content {
+                          ... on Issue {
+                            id
+                            number
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            `;
+
+            const result = await github.graphql(query, {
+              owner,
+              number: projectNumber
+            });
+
+            const project = result.user.projectV2;
+
+            if (!project) {
+              throw new Error("Project not found.");
+            }
+
+            const statusField = project.fields.nodes.find(
+              field => field.name === "Status"
+            );
+
+            const inProgress = statusField.options.find(
+              option => option.name === "In Progress"
+            );
+
+            const item = project.items.nodes.find(
+              item => item.content?.id === issueNodeId
+            );
+
+            if (!item) {
+              core.warning("Issue is not added to the project.");
+              return;
+            }
+
+            await github.graphql(`
+              mutation(
+                $projectId: ID!,
+                $itemId: ID!,
+                $fieldId: ID!,
+                $optionId: String!
+              ) {
+                updateProjectV2ItemFieldValue(
+                  input: {
+                    projectId: $projectId,
+                    itemId: $itemId,
+                    fieldId: $fieldId,
+                    value: {
+                      singleSelectOptionId: $optionId
+                    }
+                  }
+                ) {
+                  projectV2Item {
+                    id
+                  }
+                }
+              }
+            `, {
+              projectId: project.id,
+              itemId: item.id,
+              fieldId: statusField.id,
+              optionId: inProgress.id
+            });
+
+            console.log("Issue moved to In Progress successfully!");
